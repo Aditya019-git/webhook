@@ -8,6 +8,8 @@ A production-ready **1 TB/day (~12 MB/s average, ~60 MB/s peak)** Webhook Ingest
 
 ## 1. Architecture Summary
 
+![1 TB/Day Idempotent Webhook Ingestion Architecture](docs/architecture-diagram.jpg)
+
 | Pipeline Stage | Java 21 Implementation | Equivalent Rust Option |
 | :--- | :--- | :--- |
 | **HTTP Edge & Concurrency** | Spring Boot 3 (Tomcat) + Java 21 Virtual Threads | `axum` + `hyper` + `tokio` |

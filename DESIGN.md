@@ -64,6 +64,8 @@ Before choosing tools, the physics of **1 TB/day** immediately eliminates naive 
 
 ## 3. High-Level End-to-End Architecture
 
+![1 TB/Day Idempotent Webhook Ingestion Architecture](docs/architecture-diagram.jpg)
+
 ```mermaid
 flowchart LR
     Client["Webhook Senders<br/>(15,000 req/s | 60 MB/s peak)"] --> Edge
