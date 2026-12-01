@@ -1,0 +1,23 @@
+# Maven & Build Artifacts
+target/
+*.jar
+*.war
+*.ear
+
+# Runtime Data (Local WAL, Segments, RocksDB, S3 Mirror)
+data/
+*.wal
+*.tmp
+
+# IDE & OS Files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+
+# Machine-specific local Windows helper scripts
+setup-d-drive-and-java21.ps1
+run-tests.ps1
+start-server.ps1

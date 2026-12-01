@@ -1,0 +1,52 @@
+services:
+  # 1. Free Local S3-Compatible Object Storage (Chainguard public MinIO image - no Docker login required)
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: webhook-minio-s3
+    ports:
+      - "9000:9000" # S3 API endpoint (http://localhost:9000)
+      - "9001:9001" # MinIO Web Console (http://localhost:9001)
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadminpassword
+    command: ["server", "/data", "--console-address", ":9001"]
+    volumes:
+      - minio_data:/data
+
+  # 2. Free Local Redis (for testing multi-node distributed L2 Idempotency)
+  redis:
+    image: redis:7-alpine
+    container_name: webhook-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --maxmemory 512mb --maxmemory-policy volatile-ttl
+
+  # 3. Free Prometheus (scrapes Spring Boot /actuator/prometheus every 2 seconds)
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: webhook-prometheus
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  # 4. Free Grafana (auto-provisioned with Prometheus + Webhook 1 TB/Day Dashboard)
+  grafana:
+    image: grafana/grafana:latest
+    container_name: webhook-grafana
+    ports:
+      - "3000:3000" # Open http://localhost:3000 (admin / admin)
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    depends_on:
+      - prometheus
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+volumes:
+  minio_data:

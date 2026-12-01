@@ -1,0 +1,116 @@
+spring:
+  application:
+    name: webhook-ingestion-service
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  tomcat:
+    max-connections: 20000
+    accept-count: 2000
+    connection-timeout: 10000
+    threads:
+      max: 500
+      min-spare: 50
+    max-swallow-size: 10MB
+    max-http-form-post-size: 10MB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+webhook:
+  node-id: ${WEBHOOK_NODE_ID:node-01}
+  max-payload-size-bytes: ${WEBHOOK_MAX_PAYLOAD_BYTES:5242880} # 5 MB guardrail -> 413 Payload Too Large
+
+  security:
+    hmac:
+      enabled: ${WEBHOOK_HMAC_ENABLED:false}
+      secret: ${WEBHOOK_HMAC_SECRET:change-me-production-hmac-secret}
+      header-name: X-Hub-Signature-256
+      signature-prefix: "sha256="
+
+  idempotency:
+    header-name: X-Idempotency-Key
+    fallback-json-field: event_id
+    max-key-length: 128
+    # L0: Lock-free 24h hourly rotating Bloom filter
+    bloom-enabled: true
+    bloom-expected-insertions-per-hour: ${WEBHOOK_BLOOM_EXPECTED_PER_HOUR:250000}
+    bloom-false-positive-rate: 0.001
+    # L1: Caffeine hot in-memory burst cache
+    l1-max-size: 500000
+    l1-ttl-minutes: 15
+    # L2: Persistent/Distributed Store -> rocksdb | redis | memory
+    store-type: ${WEBHOOK_IDEMPOTENCY_STORE:rocksdb}
+    l2-retention-hours: 24
+    cleanup-cron: "0 */15 * * * *"
+    rocksdb:
+      dir: ${WEBHOOK_ROCKSDB_DIR:./data/rocksdb-idempotency}
+      write-buffer-size-mb: 64
+      max-write-buffer-number: 3
+      block-cache-size-mb: 128
+    redis:
+      # Provide your Redis / Redis Cluster URI later when deploying multi-node:
+      # e.g., redis://:password@redis-host:6379/0
+      uri: ${WEBHOOK_REDIS_URI:redis://localhost:6379/0}
+      key-prefix: "webhook:idem:"
+      command-timeout-ms: 1500
+
+  wal:
+    dir: ${WEBHOOK_WAL_DIR:./data/wal}
+    # SYNC_GROUP_COMMIT (RPO=0, waits for fdatasync) | ASYNC_BUFFERED (sub-ms p99)
+    durability-mode: ${WEBHOOK_WAL_DURABILITY_MODE:SYNC_GROUP_COMMIT}
+    queue-capacity: 50000
+    retry-after-seconds: 5
+    group-commit-batch-size: 500
+    group-commit-interval-ms: 5
+    max-wal-file-size-bytes: 67108864 # 64 MB per WAL segment
+    sync-timeout-ms: 5000
+
+  storage:
+    base-dir: ${WEBHOOK_STORAGE_DIR:./data/webhooks}
+    # Compression codec: zstd (.ndjson.zst, 400+ MB/s/core) | gzip (.ndjson.gz)
+    compression: ${WEBHOOK_STORAGE_COMPRESSION:zstd}
+    zstd-level: 3
+    writer-shards: ${WEBHOOK_WRITER_SHARDS:4}
+    shard-queue-capacity: 20000
+    batch-size: 500
+    flush-interval-ms: 100
+    io-buffer-size-bytes: 65536
+    max-segment-size-bytes: 67108864 # 64 MB
+    max-segment-age-seconds: 60      # 60 seconds
+    min-free-space-ratio: ${WEBHOOK_MIN_FREE_SPACE_RATIO:0.10} # 10% guardrail -> 507
+    disk-check-cache-ms: 1000
+    retention-days: 7
+    retention-cron: "0 0 * * * *"
+    object-storage:
+      # Set enabled=true and supply S3 / MinIO / R2 credentials later to activate S3 tiering
+      enabled: ${WEBHOOK_S3_ENABLED:false}
+      # s3 (real AWS SigV4 HTTP PUT to AWS S3 / MinIO / R2) | local-mirror (local testing bucket dir)
+      mode: ${WEBHOOK_S3_MODE:s3}
+      endpoint: ${WEBHOOK_S3_ENDPOINT:https://s3.us-east-1.amazonaws.com}
+      region: ${WEBHOOK_S3_REGION:us-east-1}
+      bucket: ${WEBHOOK_S3_BUCKET:webhook-datalake-bucket}
+      prefix: ${WEBHOOK_S3_PREFIX:webhooks}
+      access-key: ${WEBHOOK_S3_ACCESS_KEY:}
+      secret-key: ${WEBHOOK_S3_SECRET_KEY:}
+      path-style-access: ${WEBHOOK_S3_PATH_STYLE:true}
+      upload-threads: 4
+      max-retries: 5
+      initial-backoff-ms: 500
+      delete-local-after-upload: false
+      local-mirror-dir: ${WEBHOOK_S3_LOCAL_MIRROR_DIR:./data/s3-mirror}
